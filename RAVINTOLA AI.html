@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="fi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>RAVINTOLA AI</title>
+<meta name="claude:search" content="Suomenkielinen ravintolan hallintasovelluksen käyttöliittymädemo: hallintapaneeli, lounaslista, reseptit, raaka-aineet, varasto, tilaukset, kustannuslaskuri ja AI-avustaja. Tumma ulkoasu smaragdinvihreillä korostuksilla, esimerkkitiedot.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,800&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#07110d;--panel:#0f1f18;--line:#1f3a2e;--text:#eaf5ef;--muted:#93ad9f;--em:#34d399;--deep:#065f46;--warn:#f5c451;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font:400 16px/1.5 Figtree,system-ui,sans-serif}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:var(--bg);z-index:10}
+h1,h2,.brand{font-family:"Bricolage Grotesque",system-ui,sans-serif;line-height:1.15}
+h1{font-size:2rem;font-weight:800}h2{font-size:1.15rem;margin:28px 0 8px}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center;padding:12px 16px}
+.brand{font-weight:800;font-size:1.15rem}.brand i{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--em);margin-right:8px}
+button,input{font:inherit;color:inherit}
+button{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 14px;cursor:pointer}
+button:disabled,input:disabled{opacity:.55;cursor:not-allowed}
+:focus-visible{outline:2px solid var(--em);outline-offset:2px}
+nav{display:none;position:sticky;top:calc(58px + env(safe-area-inset-top,0px));z-index:4;background:var(--bg);padding:10px 16px;border-bottom:1px solid var(--line);grid-template-columns:1fr 1fr;gap:8px}
+nav.open{display:grid}
+nav a{color:var(--muted);text-decoration:none;padding:12px;border-radius:10px;border:1px solid var(--line)}
+nav a[aria-current]{background:var(--deep);border-color:var(--em);color:#fff;font-weight:600}
+main{padding:20px 16px 40px;max-width:760px}
+.sub{color:var(--muted);margin-top:6px}
+.tag{display:inline-block;margin-top:12px;border:1px dashed var(--warn);color:var(--warn);border-radius:6px;padding:3px 10px;font-size:.85rem}
+.board{margin-top:18px;background:linear-gradient(160deg,#0b4a37,#0a2c21);border:1px solid var(--em);border-radius:18px;padding:18px}
+.board h2{margin:0 0 6px;font-size:1.4rem}
+.stats{display:grid;grid-template-columns:1fr 1fr;margin-top:14px;border-top:1px solid var(--line)}
+.stats a{color:inherit;text-decoration:none;padding:14px 4px;border-bottom:1px solid var(--line)}
+.stats b{display:block;font:800 1.8rem "Bricolage Grotesque",sans-serif;color:var(--em)}
+.row{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.row small{display:block;color:var(--muted)}
+.row span:last-child{text-align:right;white-space:nowrap}
+.low{color:var(--warn)}
+.actions{margin-top:20px;display:flex;flex-wrap:wrap;gap:8px}
+textarea,select,input{width:100%;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:4px}
+label{display:block;margin-top:12px;color:var(--muted)}
+fieldset{border:1px solid var(--line);border-radius:12px;padding:0 12px 12px;margin-top:12px;min-width:0}legend{padding:0 6px;font-weight:600}
+.pair{display:grid;grid-template-columns:2fr 1fr;gap:8px}fieldset button{margin-top:8px}
+.chk{display:flex;gap:8px;align-items:center}.chk input{width:auto;margin:0}summary{margin-top:12px;cursor:pointer}
+#toast{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));max-width:480px;margin:auto;background:var(--panel);border:1px solid var(--em);border-radius:12px;padding:12px;z-index:20}#toast[hidden]{display:none}
+@media(min-width:800px){
+#menu{display:none}
+.wrap{display:grid;grid-template-columns:220px 1fr}
+nav{display:flex;flex-direction:column;align-self:start;border:0;padding:16px}
+main{padding:28px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><i></i>RAVINTOLA AI</div><button id="menu" aria-expanded="false" aria-controls="nav">☰ Valikko</button></header>
+<div class="wrap"><nav id="nav" aria-label="Päävalikko"></nav><main id="main" tabindex="-1"></main></div>
+<script>
+const rows=a=>a.map(([n,s,v,c])=>`<div class="row"><span>${n}<small>${s}</small></span><span class="${c||''}">${v}</span></div>`).join('');
+const soon=(...a)=>`<div class="actions">${a.map(t=>`<button disabled>${t} (tulossa)</button>`).join('')}</div>`;
+const head=(t,s)=>`<h1>${t}</h1><p class="sub">${s}</p><span class="tag">Esimerkkitietoja</span>`;
+const lunch=[["Kermainen lohikeitto","L, G · ruisleipä","13,70 €"],["Broileri-currykastike","M, G · jasmiiniriisi","12,90 €"],["Paahdettu juurespihvi","VE, G · yrttikastike","12,50 €"]];
+const stock=[["Lohifilee","Hälytysraja 5 kg","3 kg","low"],["Kuohukerma","Hälytysraja 6 l","4 l","low"],["Tilli","Hälytysraja 10 ruukkua","4 ruukkua","low"],["Peruna","Hälytysraja 15 kg","40 kg"],["Jasmiiniriisi","Hälytysraja 5 kg","18 kg"]];
+const orders=[["Kalatukku (esimerkki)","Lohifilee 10 kg","Luonnos"],["Vihannestoimittaja (esimerkki)","Tilli, porkkana","Odottaa toimitusta"]];
+const pages={
+etusivu:["Etusivu",()=>head("Hallintapaneeli","Päivän tilanne yhdellä silmäyksellä.")+
+`<section class="board"><h2>Lounaalla ke 30.12.</h2>${rows(lunch)}</section>
+<div class="stats"><a href="#varasto"><b>3</b>vähissä varastossa</a><a href="#tilaukset"><b>2</b>avointa tilausta</a><a href="#kustannuslaskuri"><b>24 %</b>lohikeiton raaka-ainekulu</a><a href="#lounaslista"><b>86</b>lounasta eilen</a></div>
+<h2>Huomioi tänään</h2>${rows([["Lohifilee on vähissä","Tilausluonnos odottaa","3 kg","low"],["Tilli on vähissä","Toimitusta odotetaan","4 ruukkua","low"],["Kerma on vähissä","Ei vielä tilausta","4 l","low"]])}`],
+lounaslista:["Lounaslista",()=>head("Lounaslista","Viikko 53")+`<h2>Keskiviikko 30.12.</h2>${rows(lunch)}<h2>Torstai 31.12.</h2>${rows([["Hernekeitto ja pannukakku","L","11,90 €"],["Uunimakkara ja perunamuusi","G","12,50 €"]])}`+soon("Lisää annos","Julkaise lista")],
+reseptit:["Reseptit",()=>`<h1>Reseptit</h1><p class="sub" id="pstat" role="status"></p><div id="rc"></div>`],
+raaka:["Raaka-aineet",()=>`<h1>Raaka-aineet</h1><p class="sub">Hinnat ilman arvonlisäveroa. Esimerkkihinnat eivät ole todellisia ostohintoja.</p><p class="sub" id="rstat" role="status"></p><div class="actions"><button id="rnew">+ Uusi raaka-aine</button></div><div id="rform"></div><label>Haku (nimi tai toimittaja)<input id="rq" type="search"></label><label>Tuoteryhmä<select id="rg"></select></label><p class="sub" id="rcount"></p><div id="rlist"></div>`],
+varasto:["Varasto",()=>head("Varasto","Keltaisella merkityt ovat alle hälytysrajan.")+rows(stock)+soon("Kirjaa saapuminen","Tee inventaario")],
+tilaukset:["Tilaukset",()=>head("Tilaukset","Avoimet tilaukset toimittajille.")+rows(orders)+soon("Uusi tilaus","Lähetä tilaus")],
+kustannuslaskuri:["Kustannuslaskuri",()=>`<h1>Kustannuslaskuri</h1><p class="sub">Tulokset päivittyvät kirjoittaessasi. Hinnat ilman arvonlisäveroa.</p><p class="sub" id="saved"></p>
+<label>Ruoan nimi<input data-f="name"></label><label>Annosmäärä<input data-f="portions" inputmode="numeric"></label><label>Myyntihinta per annos, alv 0 % (€)<input data-f="price" inputmode="decimal"></label>
+<h2>Raaka-aineet</h2><label>Lisää rekisteristä (hae nimellä)<input id="pq" type="search" placeholder="esim. lohi"></label><div id="pick" class="actions"></div><div id="items"></div><div class="actions"><button id="add">+ Lisää käsin</button><button id="reset">Palauta esimerkki</button><button id="torec">Tallenna reseptiksi</button></div>
+<h2 id="rtitle">Tulokset</h2><p class="low" id="err" role="alert"></p><div id="res" aria-live="polite"></div>`],
+ai:["AI-avustaja",()=>`<h1>AI-avustaja</h1><p class="sub">Avustajaa ei ole vielä yhdistetty tekoälyyn, joten se ei vastaa kysymyksiin.</p><h2>Suunniteltuja käyttötapoja</h2>${rows([["Lounaslistan ideointi","Ehdotuksia varaston perusteella","Tulossa"],["Reseptin skaalaus","Määrät uudelle annosluvulle","Tulossa"],["Hävikin vähentäminen","Vinkkejä ylijäämille","Tulossa"]])}<label>Viesti<input disabled placeholder="Ei vielä käytössä"></label>`+soon("Lähetä")]
+};
+/*LOGIC*/
+const UNITS={g:['kg',.001],kg:['kg',1],ml:['l',.001],dl:['l',.1],l:['l',1],kpl:['kpl',1]};
+const num=t=>{t=String(t).replace(/\s/g,'').replace(',','.');return /^(\d+(\.\d*)?|\.\d+)$/.test(t)&&isFinite(+t)?+t:null};
+function calc(d){
+const n=num(d.portions),price=num(d.price),errors=[];
+if(!(Number.isInteger(n)&&n>0))errors.push('Annosmäärän pitää olla positiivinen kokonaisluku.');
+if(price===null)errors.push('Anna myyntihinta (0 tai suurempi).');
+if(!d.items.length)errors.push('Lisää vähintään yksi raaka-aine.');
+const items=d.items.map((i,x)=>{const q=num(i.qty),c=num(i.cost);
+if(q===null||c===null){errors.push(`Raaka-aine ${x+1}: anna määrä ja ostohinta (ei negatiivisia).`);return null}
+const portion=q*UNITS[i.unit][1]*c;return{portion,batch:portion*n,qty:q*n}});
+if(errors.length)return{errors,items};
+const portion=items.reduce((t,i)=>t+i.portion,0);
+return{errors,items,portion,batch:portion*n,pct:price>0?portion/price*100:null,margin:price-portion}}
+/*END*/
+const eur=v=>v.toLocaleString('fi-FI',{style:'currency',currency:'EUR'});
+const dec=v=>v.toLocaleString('fi-FI',{maximumFractionDigits:3});
+const amount=(q,u)=>u==='g'&&q>=1000?dec(q/1000)+' kg':u==='ml'&&q>=1000?dec(q/1000)+' l':u==='dl'&&q>=10?dec(q/10)+' l':dec(q)+' '+u;
+const example=()=>({name:'Kermainen lohikeitto',portions:'25',price:'12,07',items:[['Lohi','120','g','18'],['Peruna','150','g','1,20'],['Kuohukerma','0,5','dl','5'],['Muut ainekset','1','kpl','0,31']].map(([name,qty,unit,cost])=>({name,qty,unit,cost,ex:true}))});
+const KEY='ravintola-ai-laskuri';
+let data=example(),writeCalc=true,calcStat='Aiempaa tallennusta ei löytynyt, joten näet esimerkit.';
+const str=(o,k)=>k.every(x=>typeof o[x]==='string');
+const validCalc=d=>!!d&&str(d,['name','portions','price'])&&Array.isArray(d.items)&&d.items.every(i=>i&&str(i,['name','qty','cost'])&&(i.rid===undefined||typeof i.rid==='string')&&Object.hasOwn(UNITS,i.unit));
+const UNSURE=' Pysyvyyttä ei voida taata: ota varmuuskopio ennen sulkemista.';
+try{const t=localStorage.getItem(KEY);if(t!==null){const d=JSON.parse(t);if(!validCalc(d))throw 0;data=d;calcStat='Selaimesta löytyi aiemmin tallennetut tiedot.'}}
+catch(e){writeCalc=false;calcStat='Tallennettuja tietoja ei voitu lukea. Näet esimerkit, eikä vanhoja tietoja ylikirjoiteta.'}
+function status(){const el=document.getElementById('saved');if(el)el.textContent=calcStat+UNSURE}
+function save(){if(writeCalc)calcStat=put(KEY,data);else toast('✗ Ei tallennettu: vanhaa tallennusta ei voitu lukea, eikä sitä ylikirjoiteta.');status()}
+function results(){const r=calc(data),$=id=>document.getElementById(id);
+data.items.forEach((i,x)=>{const c=r.items[x],ok=c&&!isNaN(c.batch)&&num(data.portions)>0&&Number.isInteger(num(data.portions));
+$('out'+x).textContent=ok?`${eur(c.portion)} / annos · tarvitaan ${amount(c.qty,i.unit)} · erä ${eur(c.batch)}`:'Täydennä määrä, hinta ja annosmäärä.';
+$('ex'+x).textContent=i.ex?'Esimerkkihinta':''});
+$('rtitle').textContent='Tulokset'+(data.name?': '+data.name:'');
+$('err').textContent=r.errors.join(' ');
+const ok=!r.errors.length;
+$('res').innerHTML=rows([['Kustannus per annos','',ok?eur(r.portion):'–'],['Koko erän kustannus','',ok?eur(r.batch):'–'],['Raaka-ainekulut','verottomasta myyntihinnasta',ok&&r.pct!==null?r.pct.toLocaleString('fi-FI',{maximumFractionDigits:1})+' %':'–'],['Raaka-ainekate','per annos',ok?eur(r.margin):'–'],['Raaka-ainekate','koko erä',ok?eur(r.margin*num(data.portions)):'–']])}
+function drawItems(){const box=document.getElementById('items');
+box.innerHTML=data.items.map((i,x)=>{const r=linked(i),units=Object.keys(UNITS).filter(u=>!r||base(u)===base(r.unit)),b=r?base(r.unit):base(i.unit);
+const note=r?(i.bad?'Rekisterin yksikkö on muuttunut. Valitse sopiva yksikkö ja tarkista määrä.':'Yhdistetty rekisteriin: nimi ja hinta päivittyvät sieltä.'):i.rid?'Rekisterituotetta ei voida lukea tai sitä ei löydy. Käytössä viimeisin hinta.':'Käsin syötetty.';
+return `<fieldset data-i="${x}"><legend>Raaka-aine ${x+1}</legend><p class="${i.bad?'low':'sub'}">${note}</p><label>Nimi<input data-f="name" ${r?'readonly':''}></label>
+<div class="pair"><label>Määrä / annos<input data-f="qty" inputmode="decimal"></label><label>Yksikkö<select data-f="unit">${i.bad?'<option value="" selected disabled>Valitse</option>':''}${units.map(u=>`<option>${u}</option>`).join('')}</select></label></div>
+<label>Ostohinta (€ / ${b}), alv 0 %<input data-f="cost" inputmode="decimal" ${r?'readonly':''}></label><small class="low" id="ex${x}"></small><p class="sub" id="out${x}"></p><button data-del="${x}">Poista</button></fieldset>`}).join('');
+box.querySelectorAll('fieldset').forEach(f=>f.querySelectorAll('[data-f]').forEach(e=>{const i=data.items[f.dataset.i];if(!(e.dataset.f==='unit'&&i.bad))e.value=i[e.dataset.f]}))}
+function initPick(update){const q=document.getElementById('pq'),out=document.getElementById('pick');
+q.oninput=()=>{const k=q.value.trim().toLowerCase();if(!k){out.innerHTML='';return}
+const l=reg.filter(r=>r.name.toLowerCase().includes(k)).slice(0,8);
+out.innerHTML=l.map(r=>`<button data-add="${esc(r.id)}">+ ${esc(r.name)} · ${eur(unitPrice(r))}/${base(r.unit)}</button>`).join('')||'<p class="sub">Ei osumia rekisterissä.</p>'};
+out.onclick=e=>{const id=e.target.dataset.add,r=reg.find(x=>x.id===id);if(!r)return;
+if(!writable){toast('✗ Rekisteriä ei voitu lukea, joten yhdistäminen ei ole käytössä.');return}
+data.items.push({rid:r.id,name:r.name,qty:'',unit:base(r.unit)==='kg'?'g':base(r.unit)==='l'?'dl':'kpl',cost:'',ex:!!r.ex});
+sync();q.value='';out.innerHTML='';drawItems();update();document.querySelector('#items fieldset:last-child [data-f=qty]').focus()}}
+function initCalc(){
+main.querySelectorAll('[data-f]').forEach(e=>{if(!e.closest('fieldset'))e.value=data[e.dataset.f]});
+sync();drawItems();
+const update=()=>{results();save()};initPick(update);
+main.querySelectorAll('input[data-f]').forEach(e=>{if(!e.closest('fieldset'))e.oninput=()=>{data[e.dataset.f]=e.value;update()}});
+const box=document.getElementById('items');
+box.oninput=ev=>{const e=ev.target,x=e.closest('fieldset').dataset.i,i=data.items[x],f=e.dataset.f;
+if(f==='unit'&&linked(i)){i.unit=e.value;sync();drawItems();box.querySelector(`[data-i="${x}"] select`).focus()}
+else if(f==='unit'){const changed=UNITS[i.unit][0]!==UNITS[e.value][0];i.unit=e.value;if(changed){i.cost='';i.ex=false}drawItems();box.querySelector(`[data-i="${x}"] select`).focus()}
+else{i[f]=e.value;if(f==='cost')i.ex=false}update()};
+box.onclick=ev=>{const x=ev.target.dataset.del;if(x!==undefined){data.items.splice(x,1);drawItems();update()}};
+status();document.getElementById('torec').onclick=()=>{draft={id:'',name:data.name,group:'',portions:data.portions,price:data.price,items:clone(data.items),steps:'',allergens:[],diets:[],ex:false};location.hash='reseptit'};
+document.getElementById('add').onclick=()=>{data.items.push({name:'',qty:'',unit:'g',cost:'',ex:false});drawItems();update();box.lastElementChild.querySelector('input').focus()};
+results();
+document.getElementById('reset').onclick=ev=>{const b=ev.target;if(!b.dataset.ok){b.dataset.ok=1;b.textContent='Vahvista: omat tiedot korvataan';return}data=example();show();save()};
+}
+/*SAVE*/
+function toast(t){let el=document.getElementById('toast');if(!el){el=document.createElement('div');el.id='toast';el.setAttribute('role','status');document.body.append(el)}
+el.textContent=t;el.hidden=false;clearTimeout(el.t);el.t=setTimeout(()=>el.hidden=true,t[0]==='✓'?2500:8000)}
+function put(k,v){try{const t=JSON.stringify(v);localStorage.setItem(k,t);if(localStorage.getItem(k)!==t)throw 0;toast('✓ Tallennettu selaimen muistiin (säilymistä ei taata)');return 'Tallennettu ja tarkistettu selaimen muistista klo '+new Date().toLocaleTimeString('fi-FI')+'.'}
+catch(e){toast('✗ Tallennus epäonnistui. Ota JSON-varmuuskopio.');return 'Tallennus epäonnistui.'}}
+/*REG*/
+const ALL=['Gluteenia sisältävät viljat','Äyriäiset','Kananmunat','Kalat','Maapähkinät','Soijapavut','Maito','Pähkinät','Selleri','Sinappi','Seesaminsiemenet','Rikkidioksidi ja sulfiitit','Lupiini','Nilviäiset'];
+const unitPrice=r=>num(r.price)/(num(r.size)*UNITS[r.unit][1]);
+const SEED=`Jasmiiniriisi|Kuivatuotteet|5|kg|9
+Spagetti|Kuivatuotteet|5|kg|8,50
+Vehnäjauho|Kuivatuotteet|2|kg|1,60
+Kaurahiutale|Kuivatuotteet|1|kg|1,20
+Sokeri|Kuivatuotteet|1|kg|1,30
+Suola|Mausteet|1|kg|0,70
+Mustapippuri|Mausteet|500|g|8
+Curryjauhe|Mausteet|500|g|6
+Rypsiöljy|Öljyt ja kastikkeet|5|l|12
+Tomaattimurska|Öljyt ja kastikkeet|2,5|kg|4,20
+Kuohukerma|Maitotuotteet|1|l|5
+Maito|Maitotuotteet|1|l|1,10
+Voi|Maitotuotteet|500|g|4,50
+Juustoraaste|Maitotuotteet|2|kg|15
+Kananmuna|Kananmunat|30|kpl|6
+Peruna|Vihannekset|10|kg|12
+Porkkana|Vihannekset|5|kg|5
+Sipuli|Vihannekset|5|kg|4,50
+Valkosipuli|Vihannekset|1|kg|7
+Kurkku|Vihannekset|1|kg|3
+Tomaatti|Vihannekset|1|kg|3,50
+Tilli|Vihannekset|100|g|2
+Lohifilee|Kala|1|kg|18
+Broilerin fileesuikale|Liha|2,5|kg|22
+Naudan jauheliha|Liha|2|kg|18`.split('\n').map((l,x)=>{const[name,group,size,unit,price]=l.split('|');return{id:'esim-'+(x+1),name,group,size,unit,price,supplier:'Esimerkkitukku',confirmed:false,allergens:[],ex:true}});
+const RKEY='ravintola-ai-raaka-aineet';
+let reg=SEED,writable=true,stat='Aiempaa tallennusta ei löytynyt, joten näet esimerkit.';
+try{const t=localStorage.getItem(RKEY);if(t!==null){const d=JSON.parse(t);
+if(!Array.isArray(d)||!d.every(r=>r&&r.id&&typeof r.name==='string'&&UNITS[r.unit]&&Array.isArray(r.allergens)))throw 0;reg=d;stat='Selaimesta löytyi aiemmin tallennettu rekisteri.'}}
+catch(e){writable=false;stat='Tallennettua rekisteriä ei voitu lukea. Näet esimerkit, eikä vanhoja tietoja ylikirjoiteta. Muutoksesi katoavat, kun suljet sovelluksen.'}
+function store(){if(!writable){toast('✗ Ei tallennettu: vanhaa tallennusta ei voitu lukea, eikä sitä ylikirjoiteta.');return}stat=put(RKEY,reg);if(sync()&&writeCalc)calcStat=put(KEY,data);let m=0;recs.forEach(r=>m+=syncItems(r.items));if(m)saveRecs()}
+const esc=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const base=u=>UNITS[u][0];
+const linked=i=>i.rid&&writable?reg.find(r=>r.id===i.rid):null;
+function sync(){return syncItems(data.items)}
+function syncItems(items){let n=0;items.forEach(i=>{const r=linked(i);if(!r)return;n++;i.name=r.name;i.ex=!!r.ex;i.bad=base(i.unit)!==base(r.unit);
+const p=unitPrice(r);i.cost=!i.bad&&isFinite(p)?p.toFixed(10).replace(/\.?0+$/,'').replace('.',','):''});return n}
+sync();
+function initReg(){
+const $=id=>document.getElementById(id);let q='',g='',del=null;
+function draw(){
+const groups=[...new Set(reg.map(r=>r.group))].sort((a,b)=>a.localeCompare(b,'fi'));if(!groups.includes(g))g='';
+$('rg').innerHTML='<option value="">Kaikki</option>'+groups.map(x=>`<option>${esc(x)}</option>`).join('');$('rg').value=g;
+const k=q.trim().toLowerCase();
+const l=reg.filter(r=>(!g||r.group===g)&&(r.name+' '+r.supplier).toLowerCase().includes(k)).sort((a,b)=>a.name.localeCompare(b.name,'fi'));
+$('rcount').textContent=`${l.length} / ${reg.length} raaka-ainetta`;$('rstat').textContent=stat+UNSURE;
+$('rlist').innerHTML=l.map(r=>`<fieldset data-id="${esc(r.id)}"><legend>${esc(r.name)}</legend><p><b>${eur(unitPrice(r))}/${UNITS[r.unit][0]}</b> · ${esc(r.size)} ${r.unit}, ${eur(num(r.price))}</p><p class="sub">${esc(r.group)} · ${esc(r.supplier||'Ei toimittajaa')}</p><p class="sub">Allergeenit: ${!r.confirmed?'ei vahvistettu':r.allergens.length?esc(r.allergens.join(', '))+' (vahvistettu)':'ei ilmoitettavia (vahvistettu)'}</p>${r.ex?'<small class="low">Esimerkkihinta</small><br>':''}<button data-a="edit">Muokkaa</button> <button data-a="del">${del===r.id?'Vahvista poisto':'Poista'}</button>${del===r.id?' <button data-a="no">Peruuta</button>':''}${del===r.id&&data.items.some(i=>i.rid===r.id)||recs.some(x=>x.items.some(i=>i.rid===r.id))?'<p class="low" role="alert">Varoitus: tuote on käytössä kustannuslaskurissa tai resepteissä. Jos poistat sen, rivit muuttuvat käsin syötetyksi, hinta jää viimeisimpään arvoon eikä enää päivity.</p>':''}</fieldset>`).join('')||'<p class="sub">Ei osumia. Muuta hakua tai lisää uusi raaka-aine.</p>'}
+function form(id){
+const old=reg.find(r=>r.id===id),r=old||{name:'',group:'',size:'',unit:'kg',price:'',supplier:'',confirmed:false,allergens:[]};
+const inp=(n,t,x='')=>`<label>${t}<input name="${n}" value="${esc(r[n])}" ${x}></label>`;
+$('rform').innerHTML=`<fieldset id="ed"><legend>${old?'Muokkaa raaka-ainetta':'Uusi raaka-aine'}</legend>${inp('name','Nimi')}${inp('group','Tuoteryhmä','list="groups"')}<datalist id="groups">${[...new Set(reg.map(x=>x.group))].map(x=>`<option value="${esc(x)}">`).join('')}</datalist>
+<div class="pair">${inp('size','Pakkauskoko','inputmode="decimal"')}<label>Yksikkö<select name="unit">${Object.keys(UNITS).map(u=>`<option ${u===r.unit?'selected':''}>${u}</option>`).join('')}</select></label></div>
+${inp('price','Pakkauksen ostohinta, alv 0 % (€)','inputmode="decimal"')}<p class="sub" id="prev"></p>${inp('supplier','Tavarantoimittaja')}
+<details ${r.allergens.length?'open':''}><summary>Allergeenit</summary>${ALL.map(a=>`<label class="chk"><input type="checkbox" name="al" value="${a}" ${r.allergens.includes(a)?'checked':''}> ${a}</label>`).join('')}</details>
+<label class="chk"><input type="checkbox" name="confirmed" ${r.confirmed?'checked':''}> Olen tarkistanut allergeenit tuotteen pakkausmerkinnöistä</label><p class="low" id="rerr" role="alert"></p><button id="rsave">Tallenna</button> <button id="rcancel">Peruuta</button></fieldset>`;
+const ed=$('ed'),f=n=>ed.querySelector(`[name="${n}"]`);
+const read=()=>({name:f('name').value.trim(),group:f('group').value.trim(),size:f('size').value.trim(),unit:f('unit').value,price:f('price').value.trim(),supplier:f('supplier').value.trim(),confirmed:f('confirmed').checked,allergens:[...ed.querySelectorAll('[name=al]:checked')].map(c=>c.value)});
+const prev=()=>{const v=read();$('prev').textContent='Yksikköhinta: '+(num(v.size)>0&&num(v.price)>0?eur(unitPrice(v))+'/'+UNITS[v.unit][0]:'–')};
+ed.oninput=e=>{if(['name','supplier'].includes(e.target.name)||e.target.name==='al')f('confirmed').checked=false;prev()};
+$('rcancel').onclick=()=>$('rform').innerHTML='';
+$('rsave').onclick=()=>{const v=read(),err=[];
+if(!v.name)err.push('Anna nimi.');if(!v.group)err.push('Anna tuoteryhmä.');
+if(!(num(v.size)>0))err.push('Pakkauskoon pitää olla suurempi kuin 0.');
+if(!(num(v.price)>0))err.push('Ostohinnan pitää olla suurempi kuin 0.');
+if(v.allergens.length&&!v.confirmed)err.push('Vahvista valitut allergeenit tai poista valinnat.');
+if(err.length){$('rerr').textContent=err.join(' ');return}
+v.id=old?old.id:'r-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+v.ex=!!(old&&old.ex&&v.price===old.price&&v.size===old.size&&v.unit===old.unit);
+reg=old?reg.map(x=>x.id===v.id?v:x):[...reg,v];store();$('rform').innerHTML='';q='';g='';$('rq').value='';draw()};
+prev();ed.scrollIntoView&&ed.scrollIntoView()}
+$('rnew').onclick=()=>form();
+$('rq').oninput=e=>{q=e.target.value;draw()};
+$('rg').onchange=e=>{g=e.target.value;draw()};
+$('rlist').onclick=e=>{const a=e.target.dataset.a;if(!a)return;const id=e.target.closest('fieldset').dataset.id;
+if(a==='edit')return form(id);
+if(a==='del'&&del===id){reg=reg.filter(r=>r.id!==id);let used=false;if(writable)data.items.forEach(i=>{if(i.rid===id){delete i.rid;delete i.bad;used=true}});store();if(used&&writeCalc)calcStat=put(KEY,data);let ur=false;if(writable)recs.forEach(x=>x.items.forEach(i=>{if(i.rid===id){delete i.rid;delete i.bad;ur=true}}));if(ur)saveRecs();del=null;$('rform').innerHTML=''}else del=a==='del'?id:null;draw()};
+draw()}
+/*RECIPES*/
+const PKEY='ravintola-ai-reseptit',DIETS={Kasvis:['Kalat','Äyriäiset','Nilviäiset'],Vegaaninen:['Kalat','Äyriäiset','Nilviäiset','Maito','Kananmunat'],Gluteeniton:['Gluteenia sisältävät viljat'],Maidoton:['Maito'],Laktoositon:[]};
+const clone=o=>JSON.parse(JSON.stringify(o));
+function examples(){const make=(n,name,group,price,list,steps)=>({id:'esim-resepti-'+n,name,group,portions:'25',price,steps,allergens:[],diets:[],ex:true,items:list.map(([x,qty,unit])=>{const r=SEED[x-1];return{rid:r.id,name:r.name,qty,unit,cost:String(unitPrice(r)).replace('.',','),ex:true}})});
+return[make(1,'Kermainen lohikeitto','Keitot','12,07',[[23,'120','g'],[16,'150','g'],[17,'40','g'],[18,'30','g'],[11,'0,5','dl'],[22,'2','g'],[6,'3','g']],'1. Kuori ja kuutioi juurekset ja sipuli.\n2. Keitä kasvikset suolalla maustetussa vedessä lähes kypsiksi.\n3. Lisää kerma ja lohikuutiot, kypsennä miedolla lämmöllä.\n4. Viimeistele tillillä.'),
+make(2,'Broileri-currykastike','Pääruoat','11,50',[[24,'130','g'],[18,'30','g'],[8,'2','g'],[11,'0,6','dl'],[9,'5','ml'],[1,'70','g'],[6,'2','g']],'1. Ruskista broileri öljyssä.\n2. Lisää sipuli ja curry.\n3. Lisää kerma ja hauduta, kunnes broileri on kypsää.\n4. Keitä riisi ja tarjoile.'),
+make(3,'Lihapullat ja perunamuusi','Pääruoat','11,80',[[25,'120','g'],[18,'20','g'],[15,'0,2','kpl'],[4,'10','g'],[16,'250','g'],[12,'0,6','dl'],[13,'10','g'],[6,'3','g'],[7,'0,5','g']],'1. Turvota kaurahiutaleet ja sekoita taikina.\n2. Pyörittele pullat ja kypsennä uunissa kypsiksi.\n3. Keitä perunat ja soseuta maidon ja voin kanssa.\n4. Mausta ja tarjoile.')]}
+const validRecs=d=>Array.isArray(d)&&d.every(r=>r&&str(r,['id','name','group','portions','price','steps'])&&Array.isArray(r.items)&&validCalc({name:'',portions:'',price:'',items:r.items})&&Array.isArray(r.allergens)&&r.allergens.every(a=>ALL.includes(a))&&Array.isArray(r.diets)&&r.diets.every(x=>Object.hasOwn(DIETS,x)))&&new Set(d.map(r=>r.id)).size===d.length;
+let recs,writeRecs=true,recStat='Aiempia reseptejä ei löytynyt, joten näet esimerkit.',draft=null;
+try{const t=localStorage.getItem(PKEY);if(t===null)recs=examples();else{const d=JSON.parse(t);if(!validRecs(d))throw 0;recs=d;recStat='Selaimesta löytyi tallennetut reseptit.'}}
+catch(e){recs=examples();writeRecs=false;recStat='Tallennettuja reseptejä ei voitu lukea. Näet esimerkit, eikä vanhoja ylikirjoiteta.'}
+recs.forEach(r=>syncItems(r.items));
+function saveRecs(){if(writeRecs)recStat=put(PKEY,recs);else toast('✗ Ei tallennettu: vanhoja reseptejä ei voitu lukea.')}
+function allergy(r){const has=new Set(r.allergens),unknown=[];r.items.forEach(i=>{const x=linked(i);if(x&&x.confirmed)x.allergens.forEach(a=>has.add(a));else unknown.push(i.name||'nimetön')});
+const diets=r.diets.map(d=>{const bad=DIETS[d].filter(a=>has.has(a));return d+(bad.length?': RISTIRIITA ('+bad.join(', ')+')':unknown.length?': ei vahvistettu':': käyttäjän merkitsemä')});
+return `<p><b>Sisältää:</b> ${has.size?esc([...has].join(', ')):unknown.length?'ei tiedossa':'ei merkittyjä allergeeneja'}</p>${unknown.length?`<p class="low">⚠ Allergeenitiedot puutteelliset. Älä pidä reseptiä turvallisena. Vahvistamatta: ${esc(unknown.join(', '))}</p>`:''}<p><b>Erityisruokavaliot:</b> ${diets.length?esc(diets.join(' · ')):'ei merkitty'}</p>`}
+function figures(r,n){const c=calc({portions:n,price:r.price,items:r.items});if(c.errors.length)return `<p class="low">${esc(c.errors.join(' '))}</p>`;const p=num(r.price),k=num(n);
+return rows([['Annoskustannus','',eur(c.portion)],['Kokonaiskustannus',k+' annosta',eur(c.batch)],['Myyntihinta / annos','alv 0 %',eur(p)],['Raaka-ainekuluprosentti','',c.pct===null?'–':c.pct.toLocaleString('fi-FI',{maximumFractionDigits:1})+' %'],['Raaka-ainekate / annos','',eur(c.margin)],['Raaka-ainekate / erä','',eur(c.margin*k)]])}
+function initRec(){const box=document.getElementById('rc');let q='',g='';
+const stat=()=>{const el=document.getElementById('pstat');if(el)el.textContent=recStat+UNSURE};
+const tag=r=>r.ex?'<span class="tag">Esimerkkiresepti</span>':'';
+function list(){stat();box.innerHTML=`<div class="actions"><button id="pnew">+ Uusi resepti</button></div><label>Haku<input id="rs" type="search"></label><label>Ruokaryhmä<select id="rgr"></select></label><div id="plist"></div>`;
+const groups=[...new Set(recs.map(r=>r.group))].sort();
+const sel=document.getElementById('rgr'),rs=document.getElementById('rs');sel.innerHTML='<option value="">Kaikki</option>'+groups.map(x=>`<option>${esc(x)}</option>`).join('');sel.value=groups.includes(g)?g:(g='');rs.value=q;
+const fill=()=>{const l=recs.filter(r=>(!g||r.group===g)&&r.name.toLowerCase().includes(q.trim().toLowerCase()));
+document.getElementById('plist').innerHTML=l.map(r=>{const c=calc(r);return `<fieldset><legend>${esc(r.name)}</legend><p class="sub">${esc(r.group)} · ${esc(r.portions)} annosta · ${c.errors.length?'tiedot puutteelliset':eur(c.portion)+' / annos'}</p>${tag(r)}<div class="actions"><button data-open="${esc(r.id)}">Avaa</button></div></fieldset>`}).join('')||'<p class="sub">Ei reseptejä näillä ehdoilla.</p>'};
+rs.oninput=()=>{q=rs.value;fill()};sel.onchange=()=>{g=sel.value;fill()};
+document.getElementById('plist').onclick=e=>{const id=e.target.dataset.open;if(id)view(id)};
+document.getElementById('pnew').onclick=()=>edit({id:'',name:'',group:'',portions:'25',price:'',items:[],steps:'',allergens:[],diets:[],ex:false});fill()}
+function view(id){const r=recs.find(x=>x.id===id);if(!r)return list();syncItems(r.items);stat();
+box.innerHTML=`<div class="actions"><button data-v="back">← Takaisin</button></div><h2>${esc(r.name)}</h2><p class="sub">${esc(r.group)}</p>${tag(r)}<label>Skaalaa annosmäärä (ei tallennu reseptiin)<input id="scale" inputmode="numeric"></label><h2>Raaka-aineet</h2><div id="ing"></div><h2>Kustannukset</h2><div id="fig"></div><h2>Valmistusohjeet</h2><p style="white-space:pre-wrap">${esc(r.steps||'Ei ohjeita.')}</p><h2>Allergeenit</h2>${allergy(r)}<div class="actions"><button data-v="edit">Muokkaa</button><button data-v="copy">Kopioi</button><button data-v="calc">Avaa laskuriin</button><button data-v="del">Poista</button></div>`;
+const sc=document.getElementById('scale');sc.value=r.portions;
+const draw=()=>{const n=num(sc.value),ok=Number.isInteger(n)&&n>0;
+document.getElementById('ing').innerHTML=rows(r.items.map(i=>{const q=num(i.qty);return[esc(i.name),esc(i.qty)+' '+i.unit+' / annos'+(linked(i)?'':' · ei yhdistetty rekisteriin'),ok&&q!==null?amount(q*n,i.unit):'–']}));
+document.getElementById('fig').innerHTML=figures(r,sc.value)};sc.oninput=draw;draw();
+box.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{const v=b.dataset.v;
+if(v==='back')return list();if(v==='edit')return edit(clone(r));
+if(v==='copy'){const c={...clone(r),id:newId(),name:r.name+' (kopio)',ex:false};recs.push(c);saveRecs();return view(c.id)}
+if(!b.dataset.ok){b.dataset.ok=1;b.textContent=v==='del'?'Vahvista poisto':'Vahvista: laskurin nykyiset tiedot korvataan';return}
+if(v==='del'){recs=recs.filter(x=>x.id!==r.id);saveRecs();return list()}
+data={name:r.name,portions:sc.value,price:r.price,items:clone(r.items)};if(writeCalc)calcStat=put(KEY,data);location.hash='kustannuslaskuri'})}
+const newId=()=>'p-'+Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+function edit(r){syncItems(r.items);stat();
+const f=(n,t,x='')=>`<label>${t}<input data-r="${n}" value="${esc(r[n])}" ${x}></label>`;
+const checks=(n,l)=>l.map(a=>`<label class="chk"><input type="checkbox" name="${n}" value="${a}" ${r[n].includes(a)?'checked':''}> ${a}</label>`).join('');
+box.innerHTML=`<h2>${r.id?'Muokkaa reseptiä':'Uusi resepti'}</h2>${f('name','Nimi')}${f('group','Ruokaryhmä','list="pg"')}<datalist id="pg">${['Keitot','Pääruoat','Kasvisruoat','Salaatit','Jälkiruoat'].map(x=>`<option value="${x}">`).join('')}</datalist>${f('portions','Annosmäärä','inputmode="numeric"')}${f('price','Myyntihinta / annos, alv 0 % (€)','inputmode="decimal"')}
+<h2>Raaka-aineet</h2><label>Lisää rekisteristä (hae nimellä)<input id="eq" type="search"></label><div id="epick" class="actions"></div><div id="eitems"></div>
+<label>Valmistusohjeet<textarea id="steps" rows="6"></textarea></label><details><summary>Lisäallergeenit (rekisterin tietojen lisäksi)</summary>${checks('allergens',ALL)}</details><details open><summary>Erityisruokavaliot (tarkista pakkausmerkinnöistä)</summary>${checks('diets',Object.keys(DIETS))}</details><p class="low" id="perr" role="alert"></p><div class="actions"><button id="psave">Tallenna resepti</button><button id="pcancel">Peruuta</button></div>`;
+const $=i=>document.getElementById(i),it=$('eitems');$('steps').value=r.steps;
+const resetDiets=()=>box.querySelectorAll('[name=diets]').forEach(c=>c.checked=false);
+function items(){it.innerHTML=r.items.map((i,x)=>{const l=linked(i),u=Object.keys(UNITS).filter(k=>!l||base(k)===base(l.unit));
+return `<fieldset data-i="${x}"><legend>${esc(i.name)}</legend><div class="pair"><label>Määrä / annos<input data-f="qty" inputmode="decimal" value="${esc(i.qty)}"></label><label>Yksikkö<select data-f="unit">${i.bad?'<option value="" selected disabled>Valitse</option>':''}${u.map(k=>`<option ${k===i.unit&&!i.bad?'selected':''}>${k}</option>`).join('')}</select></label></div><p class="sub">${l?eur(unitPrice(l))+' / '+base(l.unit)+' rekisteristä':'Ei yhdistetty, viimeisin hinta '+esc(i.cost)+' €'}</p><button data-x="${x}">Poista rivi</button></fieldset>`}).join('')}
+it.oninput=e=>{const fs=e.target.closest('fieldset'),i=r.items[fs.dataset.i],k=e.target.dataset.f;i[k]=e.target.value;resetDiets();if(k==='unit'){syncItems(r.items);items()}};
+it.onclick=e=>{const x=e.target.dataset.x;if(x!==undefined){r.items.splice(x,1);resetDiets();items()}};
+$('eq').oninput=()=>{const k=$('eq').value.trim().toLowerCase();$('epick').innerHTML=k?reg.filter(x=>x.name.toLowerCase().includes(k)).slice(0,8).map(x=>`<button data-add="${esc(x.id)}">+ ${esc(x.name)}</button>`).join('')||'<p class="sub">Ei osumia. Lisää tuote ensin Raaka-aineet-sivulla.</p>':''};
+$('epick').onclick=e=>{const x=reg.find(y=>y.id===e.target.dataset.add);if(!x||!writable)return;
+r.items.push({rid:x.id,name:x.name,qty:'',unit:base(x.unit)==='kg'?'g':base(x.unit)==='l'?'dl':'kpl',cost:'',ex:!!x.ex});syncItems(r.items);resetDiets();items();$('eq').value='';$('epick').innerHTML=''};
+$('pcancel').onclick=()=>r.id?view(r.id):list();
+$('psave').onclick=()=>{box.querySelectorAll('[data-r]').forEach(e=>r[e.dataset.r]=e.value.trim());r.steps=$('steps').value;
+for(const n of['allergens','diets'])r[n]=[...box.querySelectorAll(`[name=${n}]:checked`)].map(c=>c.value);
+const err=calc(r).errors.slice();if(!r.name)err.unshift('Anna reseptille nimi.');if(!r.group)err.unshift('Anna ruokaryhmä.');
+if(err.length){$('perr').textContent=err.join(' ');return}
+r.ex=false;if(r.id&&recs.some(x=>x.id===r.id))recs=recs.map(x=>x.id===r.id?r:x);else{r.id=newId();recs.push(r)}saveRecs();view(r.id)};
+items()}
+if(draft){const d=draft;draft=null;edit(d)}else list()}
+/*BACKUP*/
+const validReg=d=>Array.isArray(d)&&d.every(r=>r&&str(r,['id','name','group','size','price','supplier'])&&Object.hasOwn(UNITS,r.unit)&&typeof r.confirmed==='boolean'&&Array.isArray(r.allergens)&&r.allergens.every(a=>ALL.includes(a)))&&new Set(d.map(r=>r.id)).size===d.length;
+const backupText=()=>JSON.stringify({app:'ravintola-ai',version:1,time:new Date().toISOString(),calc:data,register:reg,recipes:recs},null,1);
+function parseBackup(t){try{const b=JSON.parse(t);return b.app==='ravintola-ai'&&b.version===1&&validCalc(b.calc)&&validReg(b.register)&&(b.recipes===undefined||validRecs(b.recipes))?b:null}catch(e){return null}}
+function initBackup(){
+main.insertAdjacentHTML('beforeend',`<h2>Varmuuskopio</h2><p class="sub">Sisältää kustannuslaskurin, raaka-ainerekisterin ja reseptit.</p><div class="actions"><button id="bex">Vie JSON-tiedosto</button></div><label>Palauta tiedostosta<input type="file" id="bfile" accept=".json,application/json"></label><details><summary>Kopioi tai liitä teksti</summary><label>Varmuuskopion teksti<textarea id="btext" rows="5"></textarea></label><div class="actions"><button id="bshow">Näytä nykyiset tiedot</button><button id="bpaste">Palauta tekstistä</button></div></details><p class="low" id="bmsg" role="status"></p><div id="bconfirm"></div>`);
+const $=id=>document.getElementById(id),msg=t=>$('bmsg').textContent=t;
+const showText=()=>{$('btext').value=backupText();$('btext').closest('details').open=true};
+$('bshow').onclick=showText;
+$('bex').onclick=async()=>{try{const d=window.claude&&await window.claude.use('downloads');if(!d)throw 0;
+await d.save({filename:'ravintola-ai-varmuuskopio.json',data:backupText()});msg('Vientipyyntö tehty. Tarkista Tiedostot-sovelluksesta tai latauksista, että tiedosto löytyy.')}
+catch(e){showText();msg('Tiedostoa ei voitu viedä. Kopioi alla oleva teksti talteen, esimerkiksi muistiinpanoihin.')}};
+function offer(t){const b=parseBackup(t);$('bconfirm').innerHTML='';if(!b)return msg('Tämä ei ole kelvollinen RAVINTOLA AI -varmuuskopio. Mitään ei muutettu.');
+msg(`Varmuuskopiossa: ${b.calc.items.length} raaka-ainetta laskurissa, ${b.register.length} rekisterissä. ${b.recipes?b.recipes.length+' reseptiä.':'Vanha varmuuskopio: nykyiset reseptit säilyvät.'} Palautus korvaa muut nykyiset tiedot.`);
+$('bconfirm').innerHTML='<button id="byes">Vahvista palautus</button>';
+$('byes').onclick=()=>{data=b.calc;reg=b.register;writeCalc=writable=true;if(b.recipes){recs=b.recipes;writeRecs=true}save0();show();document.getElementById('bmsg').textContent=restored}}
+let restored='';
+function save0(){sync();recs.forEach(r=>syncItems(r.items));if(writeRecs)recStat=put(PKEY,recs);calcStat=put(KEY,data);stat=put(RKEY,reg);restored=[calcStat,stat,recStat].includes('Tallennus epäonnistui.')?'Tiedot palautettu tähän istuntoon, mutta tallennus selaimeen epäonnistui.':'Tiedot palautettu.'}
+$('bfile').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{offer(await new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok(r.result);r.onerror=no;r.readAsText(f)}))}catch(x){msg('Tiedoston luku epäonnistui.')}e.target.value=''};
+$('bpaste').onclick=()=>offer($('btext').value)}
+const nav=document.getElementById('nav'),main=document.getElementById('main'),menu=document.getElementById('menu');
+nav.innerHTML=Object.entries(pages).map(([k,p])=>`<a href="#${k}">${p[0]}</a>`).join('');
+const toggle=o=>{nav.classList.toggle('open',o);menu.setAttribute('aria-expanded',o)};
+menu.onclick=()=>toggle(!nav.classList.contains('open'));
+nav.onclick=()=>toggle(false);
+function show(){const k=pages[location.hash.slice(1)]?location.hash.slice(1):'etusivu';main.innerHTML=pages[k][1]();if(k==='kustannuslaskuri')initCalc();if(k==='raaka')initReg();if(k==='reseptit')initRec();if(['etusivu','raaka','reseptit','kustannuslaskuri'].includes(k))initBackup();
+[...nav.children].forEach(a=>a.getAttribute('href')==='#'+k?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));scrollTo(0,0)}
+addEventListener('hashchange',show);show();
+</script>
+</body>
+</html>
